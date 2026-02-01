@@ -2,6 +2,9 @@
   "name": "motion_mcp_server",
   "version": "1.0.0",
   "main": "index.js",
+  "engines": {
+    "node": ">=18.0.0"
+  },
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "doc-lint": "node --loader ts-node/esm scripts/doc_lint.ts"
