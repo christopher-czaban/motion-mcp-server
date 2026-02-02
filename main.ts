@@ -686,7 +686,7 @@ The API typically returns the created comment object upon success, including fie
     })
   }).parse(params);
       const endpoint = parameterizeEndpoint('/comments', validatedParams);
-      return callApi(endpoint, 'POST', validatedParams, 'application/json');
+      return callApi(endpoint, 'POST', validatedParams.body, 'application/json');
     } catch (error) {
       if (error instanceof z.ZodError) {
         return {
