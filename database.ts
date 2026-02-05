@@ -2,51 +2,51 @@ import fs from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { fileURLToPath } from 'node:url';
+import { log } from './log.js';
 
-// Use import.meta.url and fileURLToPath for ES Modules to get __dirname equivalent
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Construct paths relative to the current module's directory
 const DATA_DIR = path.join(__dirname, '.data');
 const DB_PATH = path.join(DATA_DIR, 'motion_api_ratelimit.sqlite');
 
-console.error(`[Database] Data directory path: ${DATA_DIR}`);
-console.error(`[Database] Database file path: ${DB_PATH}`);
+log('debug', `Data directory path: ${DATA_DIR}`);
+log('debug', `Database file path: ${DB_PATH}`);
 
 // Ensure data directory exists
 try {
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
-    console.error(`[Database] Created data directory: ${DATA_DIR}`);
+    log('info', `Created data directory: ${DATA_DIR}`);
   }
 } catch (error) {
-  console.error(`[Database] Error creating data directory ${DATA_DIR}:`, error);
-  // Depending on requirements, might want to throw or exit here
+  log('error', `Error creating data directory ${DATA_DIR}:`, error);
 }
 
-let db;
+let db: Database.Database;
 try {
-  // Initialize database connection
-  db = new Database(DB_PATH, { /* verbose: console.error // uncomment for debugging */ });
-  console.error(`[Database] Connection to ${DB_PATH} opened.`);
+  db = new Database(DB_PATH);
+  log('info', 'Database connection opened.');
 
-  // Enable WAL mode for better concurrency
   db.pragma('journal_mode = WAL');
-  console.error('[Database] WAL mode enabled.');
 
-  // Create table if it doesn't exist
+  // Drop the old table that used timestamp_ms as PRIMARY KEY (collision-prone).
+  // This table only holds ephemeral rate-limit data, so dropping is safe.
+  db.exec('DROP TABLE IF EXISTS api_call_timestamps');
+
+  // Recreate with autoincrement PK and indexed timestamp column
   db.exec(`
     CREATE TABLE IF NOT EXISTS api_call_timestamps (
-      timestamp_ms INTEGER PRIMARY KEY
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      timestamp_ms INTEGER NOT NULL
     )
   `);
-  console.error(`[Database] Table 'api_call_timestamps' ensured.`);
+  db.exec('CREATE INDEX IF NOT EXISTS idx_timestamp_ms ON api_call_timestamps(timestamp_ms)');
+  log('info', "Table 'api_call_timestamps' ensured.");
 
 } catch (error) {
-  console.error(`[Database] Error initializing database at ${DB_PATH}:`, error);
-  // Rethrow or handle as appropriate for the application
+  log('error', `Error initializing database at ${DB_PATH}:`, error);
   throw error;
 }
 
-export default db; 
+export default db;
