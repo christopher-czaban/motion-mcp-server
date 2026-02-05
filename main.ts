@@ -34,7 +34,7 @@ const MAX_CALLS = 12;
 const TIME_WINDOW_MS = 180000; // 3 minutes in milliseconds
 const LOG_PRUNE_AFTER_MS = 600000; // 10 minutes in milliseconds
 
-let baseUrl = 'https://api.usemotion.com/v1'; // Base URL from Swagger spec or default
+const baseUrl = 'https://api.usemotion.com/v1'; // Base URL from Swagger spec
 
 // Helper function to retrieve a value from an object using a dot-notation path
 function getValueByPath(obj: any, path: string): { value: any; found: boolean } {
@@ -523,6 +523,7 @@ async function callApi(endpoint: string, method: string, body?: any, contentType
   // Proceed to parse JSON only if the response was ok
   const data = await response.json();
   return {
+    data,
     content: [
       {
         type: 'text',
@@ -838,26 +839,8 @@ ${GET_PROJECT_BY_ID_DEFAULT_FIELDS.join(', ')}`,
         return apiResponseWrapper; // Return the error response directly
       }
 
-      let rawProjectData;
-      try {
-        rawProjectData = JSON.parse(apiResponseWrapper.content[0].text);
-      } catch (e) {
-        console.error(`Failed to parse project data for projectId ${validatedParams.projectId}:`, e);
-        return {
-          content: [
-            {
-              type: 'text',
-              text: JSON.stringify({ error: 'API Response Error', details: 'Failed to parse project data' })
-            }
-          ],
-          isError: true
-        };
-      }
-
-      // TODO (Subtask 3.1 cont.): Integrate selectFieldsFromData here using GET_PROJECT_BY_ID_DEFAULT_FIELDS
-      // and later GET_PROJECT_BY_ID_TOOL_SPECIFIC_RULES (Subtask 3.2 & 3.3)
       const processedData = selectFieldsFromData(
-        rawProjectData, 
+        apiResponseWrapper.data,
         validatedParams.fields, 
         GET_PROJECT_BY_ID_DEFAULT_FIELDS,
         GET_PROJECT_BY_ID_TOOL_SPECIFIC_RULES
@@ -969,22 +952,7 @@ ${GET_PROJECTS_DEFAULT_FIELDS.join(', ')}`,
         return apiResponseWrapper;
       }
 
-      let rawProjectsData;
-      try {
-        rawProjectsData = JSON.parse(apiResponseWrapper.content[0].text);
-      } catch (e) {
-        console.error("Failed to parse projects API response:", e);
-        return {
-          content: [
-            {
-              type: 'text',
-              text: JSON.stringify({ error: 'API Response Error', details: 'Failed to parse projects data' })
-            }
-          ],
-          isError: true
-        };
-      }
-
+      const rawProjectsData = apiResponseWrapper.data;
       const projectsArray = rawProjectsData?.projects;
 
       if (!Array.isArray(projectsArray)) {
@@ -1111,53 +1079,22 @@ Advanced example creating a project with optional fields:
         };
       }
 
-      // Assuming successful API call returns the created task object with an id
-      let createdTaskData;
-      try {
-        createdTaskData = JSON.parse(apiResponseWrapper.content[0].text);
-        if (createdTaskData && createdTaskData.id) {
-          return {
-            content: [
-              {
-                type: 'text',
-                text: JSON.stringify({ status: 'SUCCESS', id: createdTaskData.id })
-              }
-            ]
-          };
-        } else {
-          // If API success but no ID or unexpected format
-          console.error('post_tasks: API success but ID missing in response', createdTaskData);
-          return {
-            content: [
-              {
-                type: 'text',
-                text: JSON.stringify({ status: 'FAILURE', id: null })
-              }
-            ]
-          };
-        }
-      } catch (e) {
-        console.error('post_tasks: Failed to parse successful API response', e);
+      const createdTaskData = apiResponseWrapper.data;
+      if (createdTaskData && createdTaskData.id) {
         return {
-          content: [
-            {
-              type: 'text',
-              text: JSON.stringify({ status: 'FAILURE', id: null })
-            }
-          ]
+          content: [{ type: 'text', text: JSON.stringify({ status: 'SUCCESS', id: createdTaskData.id }) }]
+        };
+      } else {
+        console.error('post_projects: API success but ID missing in response', createdTaskData);
+        return {
+          content: [{ type: 'text', text: JSON.stringify({ status: 'FAILURE', id: null }) }]
         };
       }
 
     } catch (error) {
-      // Handles Zod validation errors and any other unexpected errors before/after API call
-      console.error('Error in post_tasks handler:', error);
+      console.error('Error in post_projects handler:', error);
       return {
-        content: [
-          {
-            type: 'text',
-            text: JSON.stringify({ status: 'FAILURE', id: null })
-          }
-        ]
+        content: [{ type: 'text', text: JSON.stringify({ status: 'FAILURE', id: null }) }]
       };
     }
   }
@@ -1521,23 +1458,19 @@ registerTool(
         return apiResponseWrapper;
       }
 
+      const parsedResponse = apiResponseWrapper.data;
       let rawStatusesData;
-      try {
-        const parsedResponse = JSON.parse(apiResponseWrapper.content[0].text);
-        if (Array.isArray(parsedResponse)) {
-          rawStatusesData = parsedResponse;
-        } else if (parsedResponse && Array.isArray(parsedResponse.statuses)) {
-          rawStatusesData = parsedResponse.statuses;
-        } else {
-          throw new Error('Response format not recognized or statuses array missing');
-        }
-      } catch (e: any) {
-        console.error(`Failed to parse statuses data for workspace ${validatedParams.workspaceId}:`, e.message);
+      if (Array.isArray(parsedResponse)) {
+        rawStatusesData = parsedResponse;
+      } else if (parsedResponse && Array.isArray(parsedResponse.statuses)) {
+        rawStatusesData = parsedResponse.statuses;
+      } else {
+        console.error(`Statuses data format not recognized for workspace ${validatedParams.workspaceId}`);
         return {
           content: [
             {
               type: 'text',
-              text: JSON.stringify({ error: 'API Response Error', details: `Failed to parse statuses data: ${e.message}` })
+              text: JSON.stringify({ error: 'API Response Error', details: 'Statuses data is not in expected format' })
             }
           ],
           isError: true
@@ -1706,26 +1639,8 @@ The response is the updated task object, formatted based on the \`fields\` param
         };
       }
       
-      // Assuming PATCH returns the full updated task object, as per required_tools.md example for Tool 11
-      let updatedTaskData;
-      try {
-        updatedTaskData = JSON.parse(apiResponseWrapper.content[0].text);
-      } catch (e) {
-        console.error(`patch_tasks_by_taskId: Failed to parse successful PATCH response for taskId ${taskId}:`, e);
-        return {
-          content: [
-            {
-              type: 'text',
-              text: JSON.stringify({ status: 'FAILURE', id: taskId })
-            }
-          ]
-        };
-      }
-
-      // Process the updated task data using selectFieldsFromData
-      // This aligns with get_tasks_by_taskId behavior as per PRD 2.9
       const processedData = selectFieldsFromData(
-        updatedTaskData,
+        apiResponseWrapper.data,
         fields, // User-specified fields or undefined for default
         GET_TASK_BY_ID_DEFAULT_FIELDS,
         GET_TASK_BY_ID_TOOL_SPECIFIC_RULES
@@ -1830,24 +1745,8 @@ ${GET_TASK_BY_ID_DEFAULT_FIELDS.join(', ')}`,
         return apiResponseWrapper;
       }
 
-      let rawTaskData;
-      try {
-        rawTaskData = JSON.parse(apiResponseWrapper.content[0].text);
-      } catch (e) {
-        console.error(`Failed to parse task data for taskId ${taskId}:`, e);
-        return {
-          content: [
-            {
-              type: 'text',
-              text: JSON.stringify({ error: 'API Response Error', details: 'Failed to parse task data' })
-            }
-          ],
-          isError: true
-        };
-      }
-
       const processedData = selectFieldsFromData(
-        rawTaskData, 
+        apiResponseWrapper.data,
         fields, 
         GET_TASK_BY_ID_DEFAULT_FIELDS,
         GET_TASK_BY_ID_TOOL_SPECIFIC_RULES
@@ -2030,53 +1929,22 @@ On failure, returns \`{ "status": "FAILURE", "id": null }\`.`,
         };
       }
 
-      // Assuming successful API call returns the created task object with an id
-      let createdTaskData;
-      try {
-        createdTaskData = JSON.parse(apiResponseWrapper.content[0].text);
-        if (createdTaskData && createdTaskData.id) {
-          return {
-            content: [
-              {
-                type: 'text',
-                text: JSON.stringify({ status: 'SUCCESS', id: createdTaskData.id })
-              }
-            ]
-          };
-        } else {
-          // If API success but no ID or unexpected format
-          console.error('post_tasks: API success but ID missing in response', createdTaskData);
-          return {
-            content: [
-              {
-                type: 'text',
-                text: JSON.stringify({ status: 'FAILURE', id: null })
-              }
-            ]
-          };
-        }
-      } catch (e) {
-        console.error('post_tasks: Failed to parse successful API response', e);
+      const createdTaskData = apiResponseWrapper.data;
+      if (createdTaskData && createdTaskData.id) {
         return {
-          content: [
-            {
-              type: 'text',
-              text: JSON.stringify({ status: 'FAILURE', id: null })
-            }
-          ]
+          content: [{ type: 'text', text: JSON.stringify({ status: 'SUCCESS', id: createdTaskData.id }) }]
+        };
+      } else {
+        console.error('post_tasks: API success but ID missing in response', createdTaskData);
+        return {
+          content: [{ type: 'text', text: JSON.stringify({ status: 'FAILURE', id: null }) }]
         };
       }
 
     } catch (error) {
-      // Handles Zod validation errors and any other unexpected errors before/after API call
       console.error('Error in post_tasks handler:', error);
       return {
-        content: [
-          {
-            type: 'text',
-            text: JSON.stringify({ status: 'FAILURE', id: null })
-          }
-        ]
+        content: [{ type: 'text', text: JSON.stringify({ status: 'FAILURE', id: null }) }]
       };
     }
   }
@@ -2143,43 +2011,12 @@ ${GET_TASKS_DEFAULT_FIELDS.join(', ')}`,
       const endpoint = parameterizeEndpoint('/tasks', apiParams);
       const apiResponseWrapper = await callApi(endpoint, 'GET');
       
-      let apiResponse;
       if (apiResponseWrapper.isError) {
         return apiResponseWrapper;
       }
 
-      if (apiResponseWrapper && 
-          apiResponseWrapper.content && 
-          Array.isArray(apiResponseWrapper.content) && 
-          apiResponseWrapper.content[0] && 
-          apiResponseWrapper.content[0].text) {
-        try {
-          apiResponse = JSON.parse(apiResponseWrapper.content[0].text);
-        } catch (e) {
-          console.error("get_tasks: Failed to parse API response", e);
-          return {
-            content: [
-              {
-                type: 'text',
-                text: JSON.stringify({ error: 'API Response Error', details: 'Failed to parse tasks data.' })
-              }
-            ],
-            isError: true
-          };
-        }
-      } else {
-        console.error("get_tasks: Invalid API response structure");
-        return {
-          content: [
-            {
-              type: 'text',
-              text: JSON.stringify({ error: 'API Response Error', details: 'Invalid API response structure.' })
-            }
-          ],
-          isError: true
-        };
-      }
-      
+      const apiResponse = apiResponseWrapper.data;
+
       if (apiResponse && apiResponse.tasks && Array.isArray(apiResponse.tasks)) {
         const processedTasks = selectFieldsFromData(
           apiResponse.tasks, 
@@ -2367,21 +2204,7 @@ This tool does not support the \`fields\` parameter.`,
         return apiResponseWrapper;
       }
 
-      let rawUsersResponse;
-      try {
-        rawUsersResponse = JSON.parse(apiResponseWrapper.content[0].text);
-      } catch (e: any) {
-        console.error('Failed to parse users list data:', e.message);
-        return {
-          content: [
-            {
-              type: 'text',
-              text: JSON.stringify({ error: 'API Response Error', details: `Failed to parse users data: ${e.message}` })
-            }
-          ],
-          isError: true
-        };
-      }
+      const rawUsersResponse = apiResponseWrapper.data;
 
       let processedUsers = [];
       if (rawUsersResponse && Array.isArray(rawUsersResponse.users)) {
@@ -2483,24 +2306,8 @@ This tool does *not* support the \`fields\` parameter.`,
         return apiResponseWrapper;
       }
 
-      let rawUserData;
-      try {
-        rawUserData = JSON.parse(apiResponseWrapper.content[0].text);
-      } catch (e: any) {
-        console.error('Failed to parse current user data:', e.message);
-        return {
-          content: [
-            {
-              type: 'text',
-              text: JSON.stringify({ error: 'API Response Error', details: `Failed to parse user data: ${e.message}` })
-            }
-          ],
-          isError: true
-        };
-      }
-
       const processedData = selectFieldsFromData(
-        rawUserData,
+        apiResponseWrapper.data,
         GET_USERS_ME_FIXED_FIELDS, // Use fixed fields as per PRD 2.5
         GET_USERS_ME_FIXED_FIELDS  // Defaults are the same as fixed fields
       );
@@ -2593,21 +2400,7 @@ ${GET_WORKSPACES_DEFAULT_FIELDS.join(', ')}`,
         return apiResponseWrapper;
       }
 
-      let rawWorkspacesResponse;
-      try {
-        rawWorkspacesResponse = JSON.parse(apiResponseWrapper.content[0].text);
-      } catch (e: any) {
-        console.error('Failed to parse workspaces list data:', e.message);
-        return {
-          content: [
-            {
-              type: 'text',
-              text: JSON.stringify({ error: 'API Response Error', details: `Failed to parse workspaces data: ${e.message}` })
-            }
-          ],
-          isError: true
-        };
-      }
+      const rawWorkspacesResponse = apiResponseWrapper.data;
 
       let processedWorkspaces = [];
       // API is expected to return an object like { workspaces: [], meta: {} }
