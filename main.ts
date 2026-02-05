@@ -34,7 +34,7 @@ const MAX_CALLS = 12;
 const TIME_WINDOW_MS = 180000; // 3 minutes in milliseconds
 const LOG_PRUNE_AFTER_MS = 600000; // 10 minutes in milliseconds
 
-let baseUrl = 'https://api.usemotion.com/v1'; // Base URL from Swagger spec or default
+const baseUrl = 'https://api.usemotion.com/v1'; // Base URL from Swagger spec
 
 // Helper function to retrieve a value from an object using a dot-notation path
 function getValueByPath(obj: any, path: string): { value: any; found: boolean } {
@@ -586,52 +586,6 @@ The response is an array of objects, where each object contains a \`url\` field.
   }
 );
 
-registerTool(
-  'set_base_url',
-  `**Overview:**
-Sets the base URL dynamically for subsequent API requests made by the MCP server. This is useful for targeting different API environments (e.g., staging, production) without server restarts.
-
-**Request Parameters:**
-
-**Required Parameters:**
-* \`url\` (string, required): The new base URL to be used for API calls (e.g., "https://api.staging.usemotion.com/v1").
-
-**Examples:**
-Setting a new base URL:
-\`\`\`json
-{
-  "url": "https://api.new-environment.com/v1"
-}
-\`\`\`
-This example shows providing the \`url\` parameter.
-
-A typical successful response:
-\`\`\`json
-{
-  "success": true,
-  "newBaseUrl": "https://api.new-environment.com/v1"
-}
-\`\`\`
-
-**Available Response Fields:**
-* \`success\` (boolean): Indicates \`true\` if the base URL was successfully updated.
-* \`newBaseUrl\` (string): Confirms the new base URL that has been set.`,
-  { // MODIFIED: Was z.object()
-    url: z.string().describe('The new base URL')
-  },
-  async (params) => {
-    const validatedParams = z.object({ url: z.string() }).parse(params);
-    baseUrl = validatedParams.url;
-    return {
-      content: [
-        {
-          type: 'text',
-          text: JSON.stringify({ success: true, newBaseUrl: baseUrl })
-        }
-      ]
-    };
-  }
-);
 
 /* ## Comment Content Input
 
